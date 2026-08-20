@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InDrive Optimizer — Admin</title>
+<style>
+  body { font-family: -apple-system, sans-serif; background:#0f1115; color:#e8e8e8; margin:0; padding:24px; }
+  h1 { font-size: 20px; }
+  .card { background:#1a1d24; border-radius:12px; padding:16px; margin-bottom:16px; }
+  table { width:100%; border-collapse: collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid #2a2d35; }
+  input, select { padding:6px; border-radius:6px; border:1px solid #333; background:#0f1115; color:#fff; margin-right:6px; }
+  button { padding:6px 10px; border-radius:6px; border:none; background:#3d7bfd; color:white; cursor:pointer; }
+  button.rojo { background:#ff5c5c; }
+  button.verde { background:#3ddc84; color:#08130c; }
+  .estado-activo { color:#3ddc84; }
+  .estado-pendiente { color:#f5c542; }
+  .estado-inactivo, .estado-suspendido { color:#ff5c5c; }
+</style>
+</head>
+<body>
+  <h1>🛠️ Panel Admin — InDrive Optimizer</h1>
+  <p><small>Flujo: el cliente escribe al canal de WhatsApp → confirmas el pago (transferencia) → lo creas aquí → activas su cuenta y cargas su saldo o plan de horas.</small></p>
+
+  <div class="card">
+    <h3>Token de administrador</h3>
+    <input id="admin_token" placeholder="X-Admin-Token" style="width:300px">
+    <button onclick="guardarToken()">Guardar</button>
+  </div>
+
+  <div class="card">
+    <h3>Crear nuevo usuario</h3>
+    <input id="nuevo_nombre" placeholder="Nombre">
+    <input id="nuevo_telefono" placeholder="Teléfono (WhatsApp)">
+    <input id="nuevo_comision" type="number" step="0.01" placeholder="% comisión (0.15)" value="0.15" style="width:120px">
+    <button onclick="crearUsuario()">Crear</button>
+  </div>
+
+  <div class="card">
+    <h3>Usuarios</h3>
+    <table id="tabla_usuarios">
+      <thead>
+        <tr><th>Nombre</th><th>Teléfono</th><th>Estado</th><th>Saldo</th><th>Plan horas</th><th>Acciones</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+<script>
+  function adminToken() { return localStorage.getItem('admin_token') || ''; }
+  function guardarToken() {
+    localStorage.setItem('admin_token', document.getElementById('admin_token').value);
+    cargarUsuarios();
+  }
+
+  async function apiAdmin(path, options = {}) {
+    options.headers = Object.assign({}, options.headers, {
+      'X-Admin-Token': adminToken(),
+      'Content-Type': 'application/json',
+    });
+    const r = await fetch(path, options);
+    if (!r.ok) { alert('Error: ' + (await r.text())); throw new Error('api error'); }
+    return r.json();
+  }
+
+  async function crearUsuario() {
+    const nombre = document.getElementById('nuevo_nombre').value;
+    const telefono = document.getElementById('nuevo_telefono').value;
+    const porcentaje_comision = parseFloat(document.getElementById('nuevo_comision').value || '0.15');
+    if (!nombre || !telefono) return alert('Nombre y teléfono son requeridos.');
+    await apiAdmin('/api/admin/usuarios', {
+      method: 'POST',
+      body: JSON.stringify({ nombre, telefono, porcentaje_comision }),
+    });
+    cargarUsuarios();
+  }
+
+  async function activar(id) { await apiAdmin(`/api/admin/usuarios/${id}/activar`, { method: 'POST' }); cargarUsuarios(); }
+  async function desactivar(id) { await apiAdmin(`/api/admin/usuarios/${id}/desactivar`, { method: 'POST' }); cargarUsuarios(); }
+  async function suspender(id) { await apiAdmin(`/api/admin/usuarios/${id}/suspender`, { method: 'POST' }); cargarUsuarios(); }
+
+  async function cargarSaldo(id) {
+    const monto = prompt('¿Cuánto saldo cargar (RD$)?');
+    if (!monto) return;
+    await apiAdmin(`/api/admin/usuarios/${id}/cargar-creditos`, {
+      method: 'POST', body: JSON.stringify({ monto: parseFloat(monto) }),
+    });
+    cargarUsuarios();
+  }
+
+  async function activarPlan(id) {
+    const horas = prompt('¿Plan de cuántas horas? (6, 8 o 12)');
+    if (!horas) return;
+    await apiAdmin(`/api/admin/usuarios/${id}/activar-plan-horas`, {
+      method: 'POST', body: JSON.stringify({ horas: parseInt(horas) }),
+    });
+    cargarUsuarios();
+  }
+
+  async function cargarUsuarios() {
+    if (!adminToken()) return;
+    const usuarios = await apiAdmin('/api/admin/usuarios');
+    const tbody = document.querySelector('#tabla_usuarios tbody');
+    tbody.innerHTML = '';
+    for (const u of usuarios) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${u.nombre}</td>
+        <td>${u.telefono}</td>
+        <td class="estado-${u.estado}">${u.estado}</td>
+        <td>RD$${u.saldo_creditos.toFixed(2)}</td>
+        <td>${u.plan_horas_activo ? 'sí' : 'no'}</td>
+        <td>
+          <button class="verde" onclick="activar('${u.id}')">Activar</button>
+          <button class="rojo" onclick="desactivar('${u.id}')">Desactivar</button>
+          <button onclick="cargarSaldo('${u.id}')">+Saldo</button>
+          <button onclick="activarPlan('${u.id}')">+Plan horas</button>
+        </td>`;
+      tbody.appendChild(tr);
+    }
+  }
+
+  document.getElementById('admin_token').value = adminToken();
+  cargarUsuarios();
+</script>
+</body>
+</html>

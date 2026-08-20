@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InDrive Optimizer — Panel local</title>
+<style>
+  body { font-family: -apple-system, sans-serif; background:#0f1115; color:#e8e8e8; margin:0; padding:24px; }
+  h1 { font-size: 20px; }
+  .card { background:#1a1d24; border-radius:12px; padding:16px; margin-bottom:16px; }
+  .fila { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #2a2d35; }
+  .fila:last-child { border-bottom:none; }
+  label { display:block; font-size:12px; color:#9aa0aa; margin-bottom:4px; margin-top:12px; }
+  input { width:100%; box-sizing:border-box; padding:8px; border-radius:8px; border:1px solid #333; background:#0f1115; color:#fff; }
+  button { margin-top:16px; padding:10px 16px; border-radius:8px; border:none; background:#3d7bfd; color:white; font-weight:600; cursor:pointer; }
+  .badge-activo { color:#3ddc84; }
+  .badge-inactivo { color:#ff5c5c; }
+  small { color:#777; }
+</style>
+</head>
+<body>
+  <h1>⚙️ InDrive Optimizer — Configuración técnica</h1>
+  <p><small>Este panel corre localmente en tu teléfono (127.0.0.1:8000). No se conecta a internet salvo que tú lo configures para el ETL de OSM.</small></p>
+
+  <div class="card">
+    <h3>Estado de la suscripción</h3>
+    <div class="fila"><span>Estado</span><span id="estado">—</span></div>
+    <div class="fila"><span>Saldo</span><span id="saldo">—</span></div>
+    <div class="fila"><span>Plan por horas</span><span id="plan">—</span></div>
+  </div>
+
+  <div class="card">
+    <h3>Parámetros de estrategia</h3>
+    <label>Tarifa mínima aceptable (RD$)</label>
+    <input id="tarifa_min" type="number" placeholder="200">
+    <label>Radio de búsqueda (km)</label>
+    <input id="radio_km" type="number" placeholder="5">
+    <button onclick="guardarPerfil()">Guardar cambios</button>
+  </div>
+
+  <div class="card">
+    <h3>Token de dispositivo</h3>
+    <p><small>Se usa para autenticar la burbuja contra este backend. No lo compartas.</small></p>
+    <input id="token_dispositivo" placeholder="Pega aquí tu token (dado por el admin)">
+  </div>
+
+<script>
+  function token() { return localStorage.getItem('device_token') || document.getElementById('token_dispositivo').value; }
+
+  async function cargarEstado() {
+    const t = token();
+    if (!t) return;
+    const r = await fetch('/api/bot/estado', { headers: { 'X-Device-Token': t } });
+    if (!r.ok) return;
+    const data = await r.json();
+    document.getElementById('estado').innerText = data.estado;
+    document.getElementById('estado').className = data.estado === 'activo' ? 'badge-activo' : 'badge-inactivo';
+    document.getElementById('saldo').innerText = 'RD$' + data.saldo_creditos.toFixed(2);
+    document.getElementById('plan').innerText = data.plan_horas_activo ? ('activo hasta ' + data.plan_horas_expira_en) : 'sin plan por horas';
+  }
+
+  function guardarPerfil() {
+    // Endpoint de actualización de perfil no incluido en este scaffold —
+    // ver docs/ARQUITECTURA.md, sección "CRUD de perfil pendiente".
+    alert('Guardar perfil: implementar PUT /api/bot/perfil (ver docs/ARQUITECTURA.md).');
+  }
+
+  document.getElementById('token_dispositivo').addEventListener('change', (e) => {
+    localStorage.setItem('device_token', e.target.value);
+    cargarEstado();
+  });
+
+  document.getElementById('token_dispositivo').value = localStorage.getItem('device_token') || '';
+  cargarEstado();
+</script>
+</body>
+</html>
